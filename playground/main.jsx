@@ -1,7 +1,7 @@
 /* ============================================================================
    OKHST Playground — wiring.
 
-   No color math happens here. The ramp is a fixed pool of 32 swatches built
+   No color math happens here. The ramp is a fixed pool of 51 swatches built
    once; every control just updates CSS custom properties and the --ghst /
    --okhst @functions re-resolve in CSS. Copy reads the browser's computed
    background-color verbatim (with a ".0" pad on bare integers) — we never
@@ -20,7 +20,7 @@ import {
 } from './preferences.js';
 import { Toggles } from './toggles.jsx';
 
-const MAX_SWATCHES = 32;
+const MAX_SWATCHES = 51;
 const MIN_WINDOW_GAP = 50;
 const HC_WINDOW = { lo: 0, hi: 100 };
 
@@ -79,7 +79,7 @@ function showToast(msg) {
   toastTimer = setTimeout(() => toast.classList.remove('toast--show'), 1800);
 }
 
-/* ---- build the 32-swatch pool once; everything else is CSS-var updates ----- */
+/* ---- build the 51-swatch pool once; everything else is CSS-var updates ----- */
 function buildPool() {
   const frag = document.createDocumentFragment();
   for (let i = 0; i < MAX_SWATCHES; i++) {
