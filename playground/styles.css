@@ -262,11 +262,13 @@ input[type="range"]::-webkit-slider-thumb {
 }
 /* hue track: OKHST hue sweep through the current tone window */
 .slider-hue::-webkit-slider-runnable-track {
+  /* literal hues — use --ghst-raw so each stop derives its own cusp inline
+     (the seed-h cusp cache can't be shared across different hues) */
   background: linear-gradient(
     90deg,
-    --ghst(0, 100, 58), --ghst(60, 100, 58), --ghst(120, 100, 58),
-    --ghst(180, 100, 58), --ghst(240, 100, 58), --ghst(300, 100, 58),
-    --ghst(360, 100, 58)
+    --ghst-raw(0, 100, 58), --ghst-raw(60, 100, 58), --ghst-raw(120, 100, 58),
+    --ghst-raw(180, 100, 58), --ghst-raw(240, 100, 58), --ghst-raw(300, 100, 58),
+    --ghst-raw(360, 100, 58)
   );
   border-color: transparent;
 }
@@ -369,7 +371,7 @@ input[type="range"]::-webkit-slider-thumb {
   align-items: flex-end;
   justify-content: center;
   padding-bottom: 8px;
-  background-color: --ghst(var(--seed-h), var(--seed-s), var(--t));
+  background-color: --ghst-ht(var(--seed-h), var(--seed-s), var(--t));
   color: --ghst(var(--seed-h), calc(var(--seed-s) * 0.4), calc(100 - var(--t))); /* fallback for <147 */
   font: 600 12px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
@@ -377,6 +379,10 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .swatch:first-child {
   border-radius: var(--radius) 0 0 var(--radius);
+}
+/* OKHSL lightness transfer — single-L path, no eager blend (hot path) */
+html.space-okhsl .swatch {
+  background-color: --ghst-hl(var(--seed-h), var(--seed-s), var(--t));
 }
 @supports (color: contrast-color(red)) {
   .swatch {

@@ -12,6 +12,19 @@
 
    Approximation: C_max uses the cusp triangle (swap --cmax in --okhst-c for one
    Halley step of find_gamut_intersection for a bit-exact match).
+
+   Performance layout
+   ------------------
+   The cusp pipeline (--okhst-smax / --lcusp / --smid / --tmid) depends ONLY on
+   hue. It is computed once on :root (see --cusp-*) and inherited as registered
+   <number> values, so the 32-swatch ramp + chrome pay nothing for it on recalc.
+   --okhst-raw re-derives the cusp inline and is used only by the hue-sweep track
+   (7 literal-hue stops, computed once).
+
+   The swatch hot path uses --ghst-ht / --ghst-hl (single L transfer, selected by
+   the html.space-okhsl class) so the unused OKHST/OKHSL branch is never computed.
+   Chrome keeps the eager --ghst blend (few calls, off the hot path).
+
    @function is Chromium-only today (Chrome/Edge 139+). For Firefox/Safari use
    the flattened @property version. All underlying math is Baseline.
    ============================================================================ */
@@ -28,14 +41,35 @@
 @property --t           { syntax: "<number>";  inherits: false; initial-value: 0; }
 @property --t-label     { syntax: "<integer>"; inherits: false; initial-value: 0; }
 
-/* ---- Chrome color tokens (unregistered — recompute with tone window) ----- */
+/* ---- Hoisted hue-only cusp cache (computed once on :root, inherited) ------- */
+@property --cusp-scusp  { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --cusp-lc     { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --cusp-cc     { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --cusp-sm     { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --cusp-tm     { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+/* (1+eps)/eps — depends only on --okhst-eps, hoisted out of the per-swatch path */
+@property --okhst-eps-ratio { syntax: "<number>"; inherits: true; initial-value: 21; }
+
+:root {
+  --cusp-a: cos(var(--seed-h) * 1deg);
+  --cusp-b: sin(var(--seed-h) * 1deg);
+
+  --cusp-scusp: --okhst-smax(var(--cusp-a), var(--cusp-b));
+  --cusp-lc:    --okhst-lcusp(var(--cusp-a), var(--cusp-b), var(--cusp-scusp));
+  --cusp-cc:    calc(var(--cusp-lc) * var(--cusp-scusp));
+  --cusp-sm:    --okhst-smid(var(--cusp-a), var(--cusp-b));
+  --cusp-tm:    --okhst-tmid(var(--cusp-a), var(--cusp-b));
+
+  --okhst-eps-ratio: calc((1 + var(--okhst-eps)) / var(--okhst-eps));
+}
+
 /* ====== PUBLIC API ========================================================= */
 
-/* --ghst: like --okhst, but first maps tone 0..100 into the current
-   [--tone-lo, --tone-hi] window (defaults 0..100) and inverts the tone for
-   dark scheme when --tone-flip is 1 (OKHST dark = 100 - tone).
-   A mode/scope sets --tone-lo / --tone-hi / --tone-flip and the same tone
-   values re-window + re-flip automatically. */
+/* --ghst: mode mapper — maps tone 0..100 into the current [--tone-lo, --tone-hi]
+   window (defaults 0..100) and inverts the tone for dark scheme when --tone-flip
+   is 1 (OKHST dark = 100 - tone). Uses the cached cusp (seed-h only). Chrome
+   entry point; honors --okhst-space via the eager L blend in --okhst. */
 @function --ghst(--h <number>, --s <number>, --t <number>) returns <color> {
   --t-eff: calc(var(--tone-flip) * (100 - var(--t))
          + (1 - var(--tone-flip)) * var(--t));
@@ -43,21 +77,77 @@
             calc(var(--tone-lo) + (var(--tone-hi) - var(--tone-lo)) * var(--t-eff) / 100));
 }
 
-/* --okhst: tone-space primitive (tone used directly, no window).
+/* --ghst-ht / --ghst-hl: swatch hot path — single L transfer, no eager blend.
+   Select via the html.space-okhsl class on :root. */
+@function --ghst-ht(--h <number>, --s <number>, --t <number>) returns <color> {
+  --t-eff: calc(var(--tone-flip) * (100 - var(--t))
+         + (1 - var(--tone-flip)) * var(--t));
+  result: --okhst-ht(var(--h), var(--s),
+            calc(var(--tone-lo) + (var(--tone-hi) - var(--tone-lo)) * var(--t-eff) / 100));
+}
+@function --ghst-hl(--h <number>, --s <number>, --t <number>) returns <color> {
+  --t-eff: calc(var(--tone-flip) * (100 - var(--t))
+         + (1 - var(--tone-flip)) * var(--t));
+  result: --okhst-hl(var(--h), var(--s),
+            calc(var(--tone-lo) + (var(--tone-hi) - var(--tone-lo)) * var(--t-eff) / 100));
+}
+
+/* --ghst-raw: hue-sweep track entry — cusp derived inline from the passed hue
+   (literal 0/60/.../360 stops cannot share the seed-h cache). */
+@function --ghst-raw(--h <number>, --s <number>, --t <number>) returns <color> {
+  --t-eff: calc(var(--tone-flip) * (100 - var(--t))
+         + (1 - var(--tone-flip)) * var(--t));
+  result: --okhst-raw(var(--h), var(--s),
+            calc(var(--tone-lo) + (var(--tone-hi) - var(--tone-lo)) * var(--t-eff) / 100));
+}
+
+/* ====== OKHST PRIMITIVES =================================================== */
+
+/* --okhst: color-space primitive, cached cusp, eager OKHST/OKHSL L blend.
    --okhst-space selects the lightness mapping:
      0 = OKHST tone transfer (--okhst-l, contrast-uniform)
      1 = OKHSL lightness     (--okhsl-toe-inv, perceptual)            */
 @function --okhst(--h <number>, --s <number>, --t <number>) returns <color> {
+  --s-norm: calc(var(--s) / 100);
+  --L-tone: --okhst-l(var(--t));
+  --L-lin:  --okhsl-toe-inv(calc(var(--t) / 100));
+  --L: calc((1 - var(--okhst-space)) * var(--L-tone) + var(--okhst-space) * var(--L-lin));
+  --C: --okhst-c(var(--s-norm), var(--L),
+                 var(--cusp-lc), var(--cusp-cc), var(--cusp-sm), var(--cusp-tm));
+  result: oklch(var(--L) var(--C) var(--h));
+}
+
+/* --okhst-ht: OKHST tone transfer only (cached cusp). */
+@function --okhst-ht(--h <number>, --s <number>, --t <number>) returns <color> {
+  --s-norm: calc(var(--s) / 100);
+  --L: --okhst-l(var(--t));
+  --C: --okhst-c(var(--s-norm), var(--L),
+                 var(--cusp-lc), var(--cusp-cc), var(--cusp-sm), var(--cusp-tm));
+  result: oklch(var(--L) var(--C) var(--h));
+}
+
+/* --okhst-hl: OKHSL lightness only (cached cusp). */
+@function --okhst-hl(--h <number>, --s <number>, --t <number>) returns <color> {
+  --s-norm: calc(var(--s) / 100);
+  --L: --okhsl-toe-inv(calc(var(--t) / 100));
+  --C: --okhst-c(var(--s-norm), var(--L),
+                 var(--cusp-lc), var(--cusp-cc), var(--cusp-sm), var(--cusp-tm));
+  result: oklch(var(--L) var(--C) var(--h));
+}
+
+/* --okhst-raw: cusp derived inline from --h (hue-sweep track). Eager L blend. */
+@function --okhst-raw(--h <number>, --s <number>, --t <number>) returns <color> {
   --a: cos(var(--h) * 1deg);
   --b: sin(var(--h) * 1deg);
   --scusp: --okhst-smax(var(--a), var(--b));
-  --lc: --okhst-lcusp(var(--a), var(--b), var(--scusp));
-  --cc: calc(var(--lc) * var(--scusp));
-  --sm: --okhst-smid(var(--a), var(--b));
-  --tm: --okhst-tmid(var(--a), var(--b));
-  --s-norm: calc(var(--s) / 100);                         /* 0..100 authoring -> 0..1 OKHSL */
-  --L-tone: --okhst-l(var(--t));                          /* OKHST: tone transfer */
-  --L-lin:  --okhsl-toe-inv(calc(var(--t) / 100));        /* OKHSL: toe_inv(l)    */
+  --lc:    --okhst-lcusp(var(--a), var(--b), var(--scusp));
+  --cc:    calc(var(--lc) * var(--scusp));
+  --sm:    --okhst-smid(var(--a), var(--b));
+  --tm:    --okhst-tmid(var(--a), var(--b));
+
+  --s-norm: calc(var(--s) / 100);
+  --L-tone: --okhst-l(var(--t));
+  --L-lin:  --okhsl-toe-inv(calc(var(--t) / 100));
   --L: calc((1 - var(--okhst-space)) * var(--L-tone) + var(--okhst-space) * var(--L-lin));
   --C: --okhst-c(var(--s-norm), var(--L), var(--lc), var(--cc), var(--sm), var(--tm));
   result: oklch(var(--L) var(--C) var(--h));
@@ -75,10 +165,11 @@
               / (var(--k3) * (var(--x) + var(--k2))));
 }
 
-/* tone (0..100) -> Oklab L (== oklch L). No toe. */
+/* tone (0..100) -> Oklab L (== oklch L). No toe.
+   (1+eps)/eps is hoisted to --okhst-eps-ratio on :root. */
 @function --okhst-l(--t <number>) returns <number> {
   --y: calc(var(--okhst-eps) *
-            (pow((1 + var(--okhst-eps)) / var(--okhst-eps), var(--t) / 100) - 1));
+            (pow(var(--okhst-eps-ratio), var(--t) / 100) - 1));
   result: calc(pow(var(--y), 1/3));
 }
 
@@ -110,8 +201,8 @@
   --mm: calc(1 + var(--s0)*var(--km));
   --ss: calc(1 + var(--s0)*var(--ks));
 
-  --f:  calc(var(--wl)*var(--ll)*var(--ll)*var(--ll) + var(--wm)*var(--mm)*var(--mm)*var(--mm) + var(--ws)*var(--ss)*var(--ss)*var(--ss));
-  --f1: calc(var(--wl)*3*var(--kl)*var(--ll)*var(--ll) + var(--wm)*3*var(--km)*var(--mm)*var(--mm) + var(--ws)*3*var(--ks)*var(--ss)*var(--ss));
+  --f:  calc(var(--wl)*pow(var(--ll), 3) + var(--wm)*pow(var(--mm), 3) + var(--ws)*pow(var(--ss), 3));
+  --f1: calc(var(--wl)*3*var(--kl)*pow(var(--ll), 2) + var(--wm)*3*var(--km)*pow(var(--mm), 2) + var(--ws)*3*var(--ks)*pow(var(--ss), 2));
   --f2: calc(var(--wl)*6*var(--kl)*var(--kl)*var(--ll) + var(--wm)*6*var(--km)*var(--km)*var(--mm) + var(--ws)*6*var(--ks)*var(--ks)*var(--ss));
 
   result: calc(var(--s0) - var(--f)*var(--f1) / (var(--f1)*var(--f1) - 0.5*var(--f)*var(--f2)));
@@ -123,13 +214,13 @@
   --km: calc(-0.1055613458*var(--a) - 0.0638541728*var(--b));
   --ks: calc(-0.0894841775*var(--a) - 1.2914855480*var(--b));
 
-  --ll: calc(1 + var(--scusp)*var(--kl));
-  --mm: calc(1 + var(--scusp)*var(--km));
-  --ss: calc(1 + var(--scusp)*var(--ks));
+  --ll3: pow(calc(1 + var(--scusp)*var(--kl)), 3);
+  --mm3: pow(calc(1 + var(--scusp)*var(--km)), 3);
+  --ss3: pow(calc(1 + var(--scusp)*var(--ks)), 3);
 
-  --r: calc( 4.0767416621*var(--ll)*var(--ll)*var(--ll) - 3.3077115913*var(--mm)*var(--mm)*var(--mm) + 0.2309699292*var(--ss)*var(--ss)*var(--ss));
-  --g: calc(-1.2684380046*var(--ll)*var(--ll)*var(--ll) + 2.6097574011*var(--mm)*var(--mm)*var(--mm) - 0.3413193965*var(--ss)*var(--ss)*var(--ss));
-  --bl:calc(-0.0041960863*var(--ll)*var(--ll)*var(--ll) - 0.7034186147*var(--mm)*var(--mm)*var(--mm) + 1.7076147010*var(--ss)*var(--ss)*var(--ss));
+  --r: calc( 4.0767416621*var(--ll3) - 3.3077115913*var(--mm3) + 0.2309699292*var(--ss3));
+  --g: calc(-1.2684380046*var(--ll3) + 2.6097574011*var(--mm3) - 0.3413193965*var(--ss3));
+  --bl:calc(-0.0041960863*var(--ll3) - 0.7034186147*var(--mm3) + 1.7076147010*var(--ss3));
 
   result: calc(pow(1 / max(var(--r), var(--g), var(--bl)), 1/3));
 }
@@ -150,7 +241,9 @@
     + var(--a)*(0.00299215 - 0.45399568*var(--b) - 0.14661872*var(--a))))));
 }
 
-/* OKHSL chroma at Oklab lightness --l for saturation --s. */
+/* OKHSL chroma at Oklab lightness --l for saturation --s.
+   C_max and C_mid inlined (their args include --l which varies per swatch, so
+   they can't be memoized across swatches — call overhead is pure cost). */
 @function --okhst-c(--s <number>, --l <number>,
                     --lc <number>, --cc <number>,
                     --sm <number>, --tm <number>) returns <number> {
@@ -164,14 +257,16 @@
 
   --k: calc(var(--cmax) / min(var(--l) * var(--smax), (1 - var(--l)) * var(--tmax)));
 
-  --ca:   calc(var(--l) * var(--sm));
-  --cb:   calc((1 - var(--l)) * var(--tm));
-  --cmid: calc(0.9 * var(--k) *
-               pow(1 / (1/pow(var(--ca),4) + 1/pow(var(--cb),4)), 0.25));
+  --ca: calc(var(--l) * var(--sm));
+  --cb: calc((1 - var(--l)) * var(--tm));
+  /* 0.9*k * ca*cb / (ca^4 + cb^4)^0.25  ==  0.9*k * pow(1/(1/ca^4 + 1/cb^4), .25) */
+  --cmid: calc(0.9 * var(--k) * var(--ca) * var(--cb)
+               / pow(pow(var(--ca), 4) + pow(var(--cb), 4), 0.25));
 
   --ca0: calc(var(--l) * 0.4);
   --cb0: calc((1 - var(--l)) * 0.8);
-  --c0:  calc(sqrt(1 / (1/pow(var(--ca0),2) + 1/pow(var(--cb0),2))));
+  /* ca0*cb0 / sqrt(ca0^2 + cb0^2)  ==  sqrt(1/(1/ca0^2 + 1/cb0^2)) */
+  --c0:  calc(var(--ca0) * var(--cb0) / sqrt(pow(var(--ca0), 2) + pow(var(--cb0), 2)));
 
   --tl:   calc(1.25 * var(--s));
   --k1l:  calc(0.8 * var(--c0));
@@ -179,7 +274,7 @@
   --clow: calc(var(--tl) * var(--k1l) / (1 - var(--k2l) * var(--tl)));
 
   --th:    calc((var(--s) - 0.8) / 0.2);
-  --k1h:   calc(0.2 * pow(var(--cmid),2) * pow(1.25,2) / var(--c0));
+  --k1h:   calc(0.2 * pow(var(--cmid), 2) * pow(1.25, 2) / var(--c0));
   --k2h:   calc(1 - var(--k1h) / (var(--cmax) - var(--cmid)));
   --chigh: calc(var(--cmid) + var(--th) * var(--k1h) / (1 - var(--k2h) * var(--th)));
 

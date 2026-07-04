@@ -219,6 +219,7 @@ function setContrastPref(pref) {
 function setSpace(space) {
   state.space = space;
   setVar('--okhst-space', space === 'okhsl' ? '1' : '0');
+  root.classList.toggle('space-okhsl', space === 'okhsl');
   for (const b of segSpace) {
     b.setAttribute('aria-pressed', b.dataset.space === space ? 'true' : 'false');
   }
