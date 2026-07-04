@@ -371,7 +371,7 @@ input[type="range"]::-webkit-slider-thumb {
   align-items: flex-end;
   justify-content: center;
   padding-bottom: 8px;
-  background-color: --ghst-ht(var(--seed-h), var(--seed-s), var(--t));
+  background-color: --ghst(var(--seed-h), var(--seed-s), var(--t));
   color: --ghst(var(--seed-h), calc(var(--seed-s) * 0.4), calc(100 - var(--t))); /* fallback for <147 */
   font: 600 12px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
@@ -382,7 +382,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 /* OKHSL lightness transfer — single-L path, no eager blend (hot path) */
 html.space-okhsl .swatch {
-  background-color: --ghst-hl(var(--seed-h), var(--seed-s), var(--t));
+  background-color: --ghst(var(--seed-h), var(--seed-s), var(--t));
 }
 @supports (color: contrast-color(red)) {
   .swatch {
