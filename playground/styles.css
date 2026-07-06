@@ -68,15 +68,39 @@
   --tone-hi: 100;
   --tone-flip: 0;
 
+  /* tone anchors (light extremes; fixed in HC) */
+  --t-surface: 100;
+  --t-on-accent: var(--t-surface);
+  --t-thumb:     var(--t-surface);
+
+  /* tone deltas (the only HC knobs — widened under html.hc) */
+  --d-elev:    4;
+  --d-border:  14;
+  --d-track:   12;
+  --d-text:    94;
+  --d-muted:   62;
+  --d-accent:  42;
+  --d-outline: 13;
+
+  /* derived tones (each step relative to its parent) */
+  --t-elev:    calc(var(--t-surface) - var(--d-elev));
+  --t-border:  calc(var(--t-surface) - var(--d-border));
+  --t-track:   calc(var(--t-surface) - var(--d-track));
+  --t-text:    calc(var(--t-surface) - var(--d-text));
+  --t-muted:   calc(var(--t-surface) - var(--d-muted));
+  --t-accent:  calc(var(--t-surface) - var(--d-accent));
+  --t-outline: calc(var(--t-accent) - var(--d-outline));
+
   /* chrome color tokens (--ghst respects the live tone window) */
-  --c-surface: --ghst(var(--seed-h), 4, 100);
-  --c-elev:    --ghst(var(--seed-h), 5, 96);
-  --c-border:  --ghst(var(--seed-h), 4, 86);
-  --c-track:   --ghst(var(--seed-h), 4, 88);
-  --c-text:    --ghst(var(--seed-h), 2, 6);
-  --c-muted:   --ghst(var(--seed-h), 2, 38);
-  --c-thumb:   --ghst(var(--seed-h), 2, 100);
-  --c-accent:  --ghst(var(--seed-h), var(--seed-s), 58);
+  --c-surface:   --ghst(var(--seed-h), 4, var(--t-surface));
+  --c-elev:      --ghst(var(--seed-h), 5, var(--t-elev));
+  --c-border:    --ghst(var(--seed-h), 4, var(--t-border));
+  --c-track:     --ghst(var(--seed-h), 4, var(--t-track));
+  --c-text:      --ghst(var(--seed-h), 2, var(--t-text));
+  --c-muted:     --ghst(var(--seed-h), 2, var(--t-muted));
+  --c-thumb:     --ghst(var(--seed-h), 2, var(--t-thumb));
+  --c-accent:    --ghst(var(--seed-h), var(--seed-s), var(--t-accent));
+  --c-on-accent: --ghst(var(--seed-h), calc(var(--seed-s) * 0.4), var(--t-on-accent));
 
   --radius: 14px;
   --radius-sm: 9px;
@@ -109,6 +133,17 @@ html.dark {
   --tone-lo: 15;
   --tone-hi: 95;
   --tone-flip: 1;
+}
+
+/* high contrast: widen the tone deltas only; --t-* re-derive via the cascade. */
+html.hc {
+  --d-elev:    6;
+  --d-border:  22;
+  --d-track:   20;
+  --d-text:    100;
+  --d-muted:   72;
+  --d-accent:  50;
+  --d-outline: 15;
 }
 
 * { box-sizing: border-box; }
@@ -192,8 +227,8 @@ h1 span {
 .seg button[aria-pressed="true"] {
   /* selected chip keeps a stable accent hue; tone still maps through the window */
   --tone-flip: 0;
-  background-color: --ghst(var(--seed-h), var(--seed-s), 58);
-  color: --ghst(var(--seed-h), calc(var(--seed-s) * 0.4), 100);
+  background-color: var(--c-accent);
+  color: var(--c-on-accent);
   font-weight: 600;
 }
 
@@ -246,8 +281,8 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 8px;
   border-radius: 6px;
-  border: 1px solid --ghst(var(--seed-h), 4, 86);
-  background-color: --ghst(var(--seed-h), 4, 88);
+  border: 1px solid var(--c-border);
+  background-color: var(--c-track);
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -256,8 +291,8 @@ input[type="range"]::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background-color: --ghst(var(--seed-h), 2, 100);
-  border: 2px solid --ghst(var(--seed-h), var(--seed-s), 58);
+  background-color: var(--c-thumb);
+  border: 2px solid var(--c-accent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 /* hue track: OKHST hue sweep through the current tone window */
@@ -302,13 +337,13 @@ input[type="range"]::-webkit-slider-thumb {
 .range-dual::before {
   left: 0;
   right: 0;
-  background-color: --ghst(var(--seed-h), 4, 88);
-  border: 1px solid --ghst(var(--seed-h), 4, 86);
+  background-color: var(--c-track);
+  border: 1px solid var(--c-border);
 }
 .range-dual::after {
   left: calc(var(--lo) * 1%);
   width: calc((var(--hi) - var(--lo)) * 1%);
-  background-color: --ghst(var(--seed-h), var(--seed-s), 58);
+  background-color: var(--c-accent);
   border-color: transparent;
 }
 .range-dual input[type="range"] {
@@ -332,8 +367,8 @@ input[type="range"]::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background-color: --ghst(var(--seed-h), 2, 100);
-  border: 2px solid --ghst(var(--seed-h), var(--seed-s), 58);
+  background-color: var(--c-thumb);
+  border: 2px solid var(--c-accent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 .range-dual--locked {
@@ -392,7 +427,7 @@ html.space-okhsl .swatch {
 .swatch:hover { filter: brightness(1.06); }
 .swatch::before { content: counter(t); }
 .swatch[aria-pressed="true"] {
-  outline: 2px solid --ghst(var(--seed-h), calc(var(--seed-s) * 0.5), 45); /* fallback for <147 */
+  outline: 2px solid --ghst(var(--seed-h), calc(var(--seed-s) * 0.5), var(--t-outline)); /* fallback for <147 */
   outline-offset: -2px;
 }
 @supports (color: contrast-color(red)) {

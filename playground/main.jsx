@@ -199,11 +199,16 @@ function applyResolvedPrefs() {
   state.contrast = resolveContrast(state.contrastPref);
 }
 
+function applySchemeClasses() {
+  root.classList.toggle('dark', state.scheme === 'dark');
+  root.classList.toggle('hc', state.contrast === 'high');
+}
+
 function setSchemePref(pref) {
   state.schemePref = pref;
   saveSchemePref(pref);
   applyResolvedPrefs();
-  root.classList.toggle('dark', state.scheme === 'dark');
+  applySchemeClasses();
   applyWindow();
   renderToggles();
 }
@@ -212,6 +217,7 @@ function setContrastPref(pref) {
   state.contrastPref = pref;
   saveContrastPref(pref);
   applyResolvedPrefs();
+  applySchemeClasses();
   applyWindow();
   renderToggles();
 }
@@ -291,10 +297,8 @@ function init() {
     const prevScheme = state.scheme;
     const prevContrast = state.contrast;
     applyResolvedPrefs();
-    if (state.scheme !== prevScheme) {
-      root.classList.toggle('dark', state.scheme === 'dark');
-    }
     if (state.scheme !== prevScheme || state.contrast !== prevContrast) {
+      applySchemeClasses();
       applyWindow();
       renderToggles();
     }
@@ -305,7 +309,7 @@ function init() {
   applySat();
   applySteps();
   applyResolvedPrefs();
-  root.classList.toggle('dark', state.scheme === 'dark');
+  applySchemeClasses();
   applyWindow();
   setSpace(state.space);
 }
