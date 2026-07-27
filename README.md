@@ -16,6 +16,7 @@
 7. [Recommended Defaults](#7-recommended-defaults)
 8. [Verification and Saturation Drift](#8-verification-and-saturation-drift)
 9. [Migration from OKHSL Lightness](#9-migration-from-okhsl-lightness)
+10. [License](#10-license)
 
 ---
 
@@ -321,3 +322,11 @@ L = toe(cbrt(Y)) * 100
 Existing lightness scales should be migrated intentionally. A visually even
 OKHSL ramp will not necessarily become a contrast-even OKHST ramp by preserving
 the same numeric values.
+
+---
+
+## 10. License
+
+This specification and the playground code are released under the
+[MIT License](LICENSE). Implementations of OKHST require no permission or
+attribution.
