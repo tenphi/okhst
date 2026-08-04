@@ -82,11 +82,21 @@
   result: calc(pow(var(--y), 1/3));
 }
 
-/* max saturation S=C/L of the gamut cusp (compute_max_saturation):
-   3-way primary branch as 0/1 gates + one Halley refinement step. */
-@function --okhst-smax(--a <number>, --b <number>) returns <number> {
-  --red: clamp(0, sign(-1.88170328*var(--a) - 0.80936493*var(--b) - 1), 1);
-  --grw: clamp(0, sign( 1.81444104*var(--a) - 1.19445276*var(--b) - 1), 1);
+/* ---- Sub-function extraction ----------------------------------------------
+   A function-local is re-substituted at every var() reference, so in the naive
+   --okhst-smax a single call evaluates --red 654 times and the --k0..k4 block
+   200 times. A @function call resolves to one <number> at the call boundary
+   instead, so hoisting the branch gates and the S0 polynomial out collapses
+   that expansion. Nothing else about the math changes — same coefficients,
+   same operations, same association order, bit-identical output.           */
+@function --red(--a <number>, --b <number>) returns <number> {
+  result: clamp(0, sign(-1.88170328*var(--a) - 0.80936493*var(--b) - 1), 1);
+}
+@function --grw(--a <number>, --b <number>) returns <number> {
+  result: clamp(0, sign( 1.81444104*var(--a) - 1.19445276*var(--b) - 1), 1);
+}
+@function --s0(--red <number>, --grw <number>,
+               --a <number>, --b <number>) returns <number> {
   --grn: calc((1 - var(--red)) * var(--grw));
   --blu: calc((1 - var(--red)) * (1 - var(--grw)));
 
@@ -95,12 +105,24 @@
   --k2: calc(var(--red)*0.59662641  + var(--grn)*0.08285427  + var(--blu)*-1.15130210);
   --k3: calc(var(--red)*0.75515197  + var(--grn)*0.12541070  + var(--blu)*-0.50559606);
   --k4: calc(var(--red)*0.56771245  + var(--grn)*0.14503204  + var(--blu)*0.00692167);
+
+  result: calc(var(--k0) + var(--k1)*var(--a) + var(--k2)*var(--b)
+             + var(--k3)*var(--a)*var(--a) + var(--k4)*var(--a)*var(--b));
+}
+
+/* max saturation S=C/L of the gamut cusp (compute_max_saturation):
+   3-way primary branch as 0/1 gates + one Halley refinement step. */
+@function --okhst-smax(--a <number>, --b <number>) returns <number> {
+  --red: --red(var(--a), var(--b));
+  --grw: --grw(var(--a), var(--b));
+  --grn: calc((1 - var(--red)) * var(--grw));
+  --blu: calc((1 - var(--red)) * (1 - var(--grw)));
+
   --wl: calc(var(--red)*4.0767416621  + var(--grn)*-1.2684380046 + var(--blu)*-0.0041960863);
   --wm: calc(var(--red)*-3.3077115913 + var(--grn)*2.6097574011  + var(--blu)*-0.7034186147);
   --ws: calc(var(--red)*0.2309699292  + var(--grn)*-0.3413193965 + var(--blu)*1.7076147010);
 
-  --s0: calc(var(--k0) + var(--k1)*var(--a) + var(--k2)*var(--b)
-           + var(--k3)*var(--a)*var(--a) + var(--k4)*var(--a)*var(--b));
+  --s0: --s0(var(--red), var(--grw), var(--a), var(--b));
 
   --kl: calc( 0.3963377774*var(--a) + 0.2158037573*var(--b));
   --km: calc(-0.1055613458*var(--a) - 0.0638541728*var(--b));
