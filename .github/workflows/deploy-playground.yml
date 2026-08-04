@@ -1,5 +1,18 @@
 name: Deploy Playground to GitHub Pages
 
+# Publishes three builds of the playground side by side. They differ only in how
+# playground/okhst.css factors the color math, so the recalc cost of each
+# factoring can be compared directly:
+#
+#   main               -> /okhst/                hue-only cusp cache on :root
+#   perf/subfunctions  -> /okhst/subfunctions/   cusp math split into @functions
+#   perf/naive         -> /okhst/naive/          everything as function-locals
+#
+# actions/deploy-pages publishes one artifact as the ENTIRE site, so there is no
+# per-branch or partial deploy. This workflow checks out all three refs, builds
+# each, and uploads a single assembled tree. Every run rebuilds from the current
+# head of all three branches, which is what makes concurrent pushes safe.
+
 on:
   push:
     branches: [main]
@@ -14,12 +27,41 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# The only things to edit when a branch or published path changes.
+env:
+  SITE_BASE: /okhst/ # project-pages prefix; trailing slash required
+  VARIANT_A_BRANCH: perf/naive
+  VARIANT_A_PATH: naive
+  VARIANT_B_BRANCH: perf/subfunctions
+  VARIANT_B_PATH: subfunctions
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      # Sibling checkouts rather than main-at-workspace-root: actions/checkout
+      # runs `git clean -ffdx` by default, so a root checkout would delete the
+      # nested ones depending on step order.
+      - name: Checkout main
         uses: actions/checkout@v4
+        with:
+          ref: main
+          path: src/main
+          persist-credentials: false
+
+      - name: Checkout ${{ env.VARIANT_A_BRANCH }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.VARIANT_A_BRANCH }}
+          path: src/variant-a
+          persist-credentials: false
+
+      - name: Checkout ${{ env.VARIANT_B_BRANCH }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.VARIANT_B_BRANCH }}
+          path: src/variant-b
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -31,14 +73,88 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+          # Required: setup-node looks for a lockfile at the workspace root only
+          # and does not recurse, and there is no longer one there.
+          cache-dependency-path: src/main/pnpm-lock.yaml
 
-      - name: Install dependencies
+      # One install per checkout. Vite resolves vite.config.js's bare imports
+      # relative to the config file, so the checkouts cannot share node_modules.
+      # The pnpm store is cached and content-addressable, so the second and
+      # third installs are hardlink-only.
+      - name: Install dependencies (main)
+        working-directory: src/main
         run: pnpm install --frozen-lockfile
 
-      - name: Build playground
-        env:
-          GH_PAGES: true
-        run: pnpm build:playground
+      - name: Install dependencies (${{ env.VARIANT_A_BRANCH }})
+        working-directory: src/variant-a
+        run: pnpm install --frozen-lockfile
+
+      - name: Install dependencies (${{ env.VARIANT_B_BRANCH }})
+        working-directory: src/variant-b
+        run: pnpm install --frozen-lockfile
+
+      # --base overrides playground/vite.config.js, which stays untouched on all
+      # three branches. Each build writes to its own default playground/dist;
+      # layout is decided only in the assemble step, so build order is
+      # irrelevant. (Building straight into _site subdirectories would let the
+      # root build's --emptyOutDir silently wipe the variants.)
+      - name: Build main
+        working-directory: src/main
+        run: pnpm exec vite build playground --base "${SITE_BASE}"
+
+      - name: Build ${{ env.VARIANT_A_BRANCH }}
+        working-directory: src/variant-a
+        run: pnpm exec vite build playground --base "${SITE_BASE}${VARIANT_A_PATH}/"
+
+      - name: Build ${{ env.VARIANT_B_BRANCH }}
+        working-directory: src/variant-b
+        run: pnpm exec vite build playground --base "${SITE_BASE}${VARIANT_B_PATH}/"
+
+      - name: Assemble site
+        run: |
+          set -euo pipefail
+
+          site="${GITHUB_WORKSPACE}/_site"
+          rm -rf "$site"
+          mkdir -p "$site"
+          cp -R src/main/playground/dist/. "$site/"
+
+          add_variant() {
+            src_dir="$1"
+            seg="$2"
+            case "$seg" in
+              ""|.|..|*/*)
+                echo "::error::invalid path segment '$seg'"
+                exit 1
+                ;;
+            esac
+            if [ -e "$site/$seg" ]; then
+              echo "::error::path segment '$seg' collides with the main build's output"
+              exit 1
+            fi
+            mkdir -p "$site/$seg"
+            cp -R "$src_dir/playground/dist/." "$site/$seg/"
+          }
+
+          add_variant src/variant-a "$VARIANT_A_PATH"
+          add_variant src/variant-b "$VARIANT_B_PATH"
+
+          # A build that silently produced nothing must not reach the deploy.
+          for p in "" "$VARIANT_A_PATH/" "$VARIANT_B_PATH/"; do
+            test -f "$site/${p}index.html" || {
+              echo "::error::missing ${p}index.html"
+              exit 1
+            }
+          done
+
+          {
+            echo "### Published"
+            echo "- https://tenphi.github.io${SITE_BASE}"
+            echo "- https://tenphi.github.io${SITE_BASE}${VARIANT_A_PATH}/"
+            echo "- https://tenphi.github.io${SITE_BASE}${VARIANT_B_PATH}/"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          find "$site" -maxdepth 2 -print
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -46,7 +162,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: playground/dist
+          path: _site
 
   deploy:
     needs: build

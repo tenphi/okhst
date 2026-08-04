@@ -5,6 +5,15 @@
 > value, regardless of hue or saturation, while making tone steps trend toward
 > even contrast.
 
+[Live playground](https://tenphi.github.io/okhst/) ·
+[Read the article](https://tenphi.me/blog/okhst-predictable-color-generation/)
+
+The playground is published in three factorings of the same CSS, to show what
+the `@function` authoring style costs at recalc time:
+[optimized](https://tenphi.github.io/okhst/) ·
+[sub-functions](https://tenphi.github.io/okhst/subfunctions/) ·
+[naive](https://tenphi.github.io/okhst/naive/).
+
 ## Table of Contents
 
 1. [Overview](#1-overview)

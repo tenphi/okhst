@@ -406,7 +406,7 @@ input[type="range"]::-webkit-slider-thumb {
   align-items: flex-end;
   justify-content: center;
   padding-bottom: 8px;
-  background-color: --ghst(var(--seed-h), var(--seed-s), var(--t));
+  background-color: --ghst-tone(var(--seed-h), var(--seed-s), var(--t));
   color: --ghst(var(--seed-h), calc(var(--seed-s) * 0.4), calc(100 - var(--t))); /* fallback for <147 */
   font: 600 12px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
@@ -417,7 +417,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 /* OKHSL lightness transfer — single-L path, no eager blend (hot path) */
 html.space-okhsl .swatch {
-  background-color: --ghst(var(--seed-h), var(--seed-s), var(--t));
+  background-color: --ghst-lightness(var(--seed-h), var(--seed-s), var(--t));
 }
 @supports (color: contrast-color(red)) {
   .swatch {
@@ -515,6 +515,49 @@ footer a {
 }
 footer a:hover {
   color: var(--c-text);
+}
+
+/* ---- version switcher + measure -------------------------------------------
+   Footer-only chrome. Deliberately styled from the existing --c-* tokens with
+   no new --ghst() call sites, so it adds nothing to the recalc hot path the
+   three published builds are meant to compare.                              */
+.versions,
+.measure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.versions > :nth-child(n + 3)::before {
+  content: "·";
+  margin-right: 8px;
+}
+.versions__current {
+  color: var(--c-text);
+  font-weight: 600;
+}
+.measure__btn {
+  appearance: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--c-muted);
+  background-color: var(--c-elev);
+  border: 1px solid var(--c-border);
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.12s, background-color 0.12s;
+}
+.measure__btn:hover:not(:disabled) {
+  color: var(--c-text);
+}
+.measure__btn:disabled {
+  cursor: progress;
+}
+.measure__out {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
 }
 code {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;

@@ -9,6 +9,7 @@
    ============================================================================ */
 
 import { createRoot } from 'react-dom/client';
+import { mountMeasure } from './measure.js';
 import {
   loadContrastPref,
   loadSchemePref,
@@ -19,6 +20,7 @@ import {
   watchSystemPrefs,
 } from './preferences.js';
 import { Toggles } from './toggles.jsx';
+import { mountVersions } from './versions.js';
 
 const MAX_SWATCHES = 51;
 const MIN_WINDOW_GAP = 50;
@@ -282,6 +284,8 @@ function mountToggles() {
 function init() {
   buildPool();
   mountToggles();
+  mountVersions($('versions-root'));
+  mountMeasure($('measure-root'));
 
   hueEl.addEventListener('input', applyHue);
   satEl.addEventListener('input', applySat);
