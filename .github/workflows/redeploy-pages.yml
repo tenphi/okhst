@@ -1,0 +1,33 @@
+name: Trigger Pages redeploy
+
+# A push to this branch cannot run main's deploy workflow directly: for `on:
+# push`, GitHub reads the workflow file from the branch that was pushed. So ask
+# main's workflow to rebuild the whole site instead.
+#
+# workflow_dispatch is exempt from the GITHUB_TOKEN "no recursive runs" rule, so
+# no PAT is needed. Dispatching with --ref main also means the resulting run is
+# attributed to main, which satisfies the github-pages environment's deployment
+# branch policy (it allows main only).
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+# Deliberately NOT the `pages` group: this job must not occupy the group that
+# the real deploy needs. Coalescing repeated pushes to the same branch is fine.
+concurrency:
+  group: pages-dispatch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask main's workflow to rebuild the whole site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-playground.yml --ref main -R "$GITHUB_REPOSITORY"
